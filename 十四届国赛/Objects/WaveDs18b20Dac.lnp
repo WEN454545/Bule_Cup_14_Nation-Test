@@ -1,0 +1,12 @@
+".\Objects\STARTUP.obj",
+".\Objects\main.obj",
+".\Objects\InitSys.obj",
+".\Objects\Key.obj",
+".\Objects\Led.obj",
+".\Objects\Nixie.obj",
+".\Objects\iic.obj",
+".\Objects\onewire.obj",
+".\Objects\Wave.obj",
+".\Objects\Box.obj" 
+TO ".\Objects\WaveDs18b20Dac" 
+PRINT(".\Listings\WaveDs18b20Dac.m51") RAMSIZE(256) 

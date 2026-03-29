@@ -1,0 +1,490 @@
+C51 COMPILER V9.56.0.0   MAIN                                                              03/29/2026 12:24:56 PAGE 1   
+
+
+C51 COMPILER V9.56.0.0, COMPILATION OF MODULE MAIN
+OBJECT MODULE PLACED IN .\Objects\main.obj
+COMPILER INVOKED BY: D:\programme\keil_c51v956\C51\BIN\C51.EXE main.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.\Driver) DEBUG OB
+                    -JECTEXTEND PRINT(.\Listings\main.lst) TABS(2) OBJECT(.\Objects\main.obj)
+
+line level    source
+
+   1          /*=============头文件声明区===========*/
+   2          #include <STC15F2K60S2.H>
+   3          #include "InitSys.h"
+   4          #include "Key.h"
+   5          #include "Nixie.h"
+   6          #include "Led.h"
+   7          #include "iic.h"
+   8          #include "onewire.h"
+   9          #include "Wave.h"
+  10          #include "Box.h"
+  11          //=====================================================================================
+  12          
+  13          /*==============================变量声明区============================================*/
+  14          unsigned char i;    //循环变量
+  15          unsigned char Key_Val,Key_Down,Key_Up,Key_Old;      //按键变量
+  16          unsigned char Key_SlowDown;               //按键延时
+  17          unsigned char Nixie_Dat[8] = {10,10,10,10,10,10,10,10};   //数码管显示值
+  18          unsigned char Nixie_Point[8] = {0,0,0,0,0,0,0,0};
+  19          unsigned char Nixie_Pos;                //遍及参数
+  20          unsigned char Nixie_SlowDown;             //数码管延时
+  21          unsigned char Led_Enable[8] = {0,0,0,0,0,0,0,0};    //LED使能
+  22          
+  23          unsigned char Nixie_Show_Mode = 0;    //主界面    0_测距界面  1_参数界面 2_工厂模式
+  24          unsigned char Nixie_Show_Vice = 0;    //副界面    
+  25          
+  26          float Tem = 23.5;       //温度
+  27          unsigned int Wave_Len = 0;    //超时波测距
+  28          unsigned char Value_Set[2] = {40,30};   //10~90cm   0~80°C
+  29          char adjust_Value = 0;      //超声波校准值
+  30          unsigned int Wave_V = 340;  //声速    m/s
+  31          unsigned char DAC_Low_Value = 10;     //DAC下限值   真实*10
+  32          
+  33          unsigned char Len_Record_Dat[30];
+  34          unsigned char Len_Record_Index = 0;
+  35          
+  36          unsigned char Time_100MS = 0;
+  37          unsigned int Time_2S = 0;
+  38          unsigned int Time_6S = 0;
+  39          unsigned char Time_200MS = 0;
+  40          
+  41          bit Len_record = 0;     //记录标志 1为开始
+  42          bit Len_record_Fin = 0; //记录完成
+  43          bit Da_Out_Index = 0;   //输出标志
+  44          
+  45          //=====================================================================================
+  46          
+  47          //函数声明
+  48          void Nixie_Clear()
+  49          {
+  50   1        for(i = 0;i<8;i++)
+  51   1        {
+  52   2          Nixie_Dat[i] = 10;
+  53   2          Nixie_Point[i] = 0;
+  54   2        }
+C51 COMPILER V9.56.0.0   MAIN                                                              03/29/2026 12:24:56 PAGE 2   
+
+  55   1      }
+  56          
+  57          /*==============================按键函数区================================================*/
+  58          void Key_PutO()
+  59          {
+  60   1      
+  61   1        if (Key_SlowDown <= 10) return;
+  62   1        Key_SlowDown = 0;
+  63   1        
+  64   1      
+  65   1      
+  66   1        Key_Val = Key_Read();
+  67   1        Key_Down = Key_Val & (Key_Val ^ Key_Old);
+  68   1        Key_Up = ~Key_Val & (Key_Val ^ Key_Old);  //不能写成 ~(Key_Val & (Key_Val ^ Key_Old))
+  69   1        Key_Old = Key_Val;
+  70   1      
+  71   1        if(Len_record == 1) return;
+  72   1        
+  73   1        switch (Key_Down) //按键触发
+  74   1        {
+  75   2          case 4:
+  76   2            if(++Nixie_Show_Mode >= 3) Nixie_Show_Mode = 0;
+  77   2            Nixie_Show_Vice = 0;
+  78   2            Time_100MS = 0;
+  79   2            for(i = 0;i<8;i++)
+  80   2            {
+  81   3              Led_Enable[i] = 0;
+  82   3            }
+  83   2          break;
+  84   2          
+  85   2          case 5:
+  86   2            if(Nixie_Show_Mode == 0 || Nixie_Show_Mode == 1)
+  87   2            {
+  88   3              if(++Nixie_Show_Vice >= 2) Nixie_Show_Vice = 0;
+  89   3            }
+  90   2            else if(Nixie_Show_Mode == 2)
+  91   2            {
+  92   3              if(++Nixie_Show_Vice >= 3) Nixie_Show_Vice = 0;
+  93   3            }
+  94   2      
+  95   2          break;
+  96   2          case 8:
+  97   2            if(Nixie_Show_Mode == 1)
+  98   2            {
+  99   3                if(Nixie_Show_Vice == 0) Value_Set[0] += 10;
+ 100   3                else if(Nixie_Show_Vice == 1) Value_Set[1] += 1;
+ 101   3                
+ 102   3              if(Value_Set[0] >= 90)  Value_Set[0] = 90;
+ 103   3              if(Value_Set[1] >= 80)  Value_Set[1] = 80;
+ 104   3            }
+ 105   2            else if(Nixie_Show_Mode == 2)
+ 106   2            {
+ 107   3              switch(Nixie_Show_Vice)
+ 108   3              {
+ 109   4                case 0:   //校准
+ 110   4                  adjust_Value += 5;
+ 111   4                  if(adjust_Value >=90) adjust_Value = 90;
+ 112   4                break;
+ 113   4                case 1:   //介质
+ 114   4                  Wave_V += 10;
+ 115   4                  if(Wave_V >=9990) Wave_V = 9990;
+ 116   4                break;
+C51 COMPILER V9.56.0.0   MAIN                                                              03/29/2026 12:24:56 PAGE 3   
+
+ 117   4                case 2:   //DAC
+ 118   4                  DAC_Low_Value += 1;
+ 119   4                  if(DAC_Low_Value >=20) DAC_Low_Value = 20;
+ 120   4                break;
+ 121   4              }
+ 122   3              
+ 123   3            }
+ 124   2            if(Nixie_Show_Mode == 0)    //记录开始
+ 125   2            {
+ 126   3              Len_record = 1;
+ 127   3              Len_Record_Index = Time_6S = Time_200MS = 0;    //重置相关辅助
+ 128   3            }
+ 129   2          break;
+ 130   2          case 9:
+ 131   2            if(Nixie_Show_Mode == 1)
+ 132   2            {
+ 133   3              if(Nixie_Show_Vice == 0) Value_Set[0] -= 10;
+ 134   3              else if(Nixie_Show_Vice == 1) Value_Set[1] -= 1;
+ 135   3              
+ 136   3              if(Value_Set[0] <= 10)  Value_Set[0] = 10;
+ 137   3              if(Value_Set[1] >= 200) Value_Set[1] = 0;
+ 138   3            }
+ 139   2            else if(Nixie_Show_Mode == 2)
+ 140   2            {
+ 141   3              switch(Nixie_Show_Vice)
+ 142   3              {
+ 143   4                case 0:   //校准
+ 144   4                  adjust_Value -= 5;
+ 145   4                  if(adjust_Value <= -90) adjust_Value = -90;
+ 146   4                break;
+ 147   4                case 1:   //介质
+ 148   4                  Wave_V -= 10;
+ 149   4                  if(Wave_V <=10) Wave_V = 10;
+ 150   4                break;
+ 151   4                case 2:   //DAC
+ 152   4                  DAC_Low_Value -= 1;
+ 153   4                  if(DAC_Low_Value <=1) DAC_Low_Value = 1;
+ 154   4                break;
+ 155   4              }
+ 156   3              
+ 157   3            }
+ 158   2            if(Nixie_Show_Mode == 0)    //记录开始
+ 159   2            {
+ 160   3              Da_Out_Index = 1;
+ 161   3              Time_200MS = Len_Record_Index = 0;    //重置相关辅助
+ 162   3            }
+ 163   2            
+ 164   2          break;
+ 165   2            
+ 166   2        }
+ 167   1      
+ 168   1      
+ 169   1      
+ 170   1      }
+ 171          
+ 172          /*==============================数码管显示函数区================================================*/
+ 173          void Nixie_PutO()
+ 174          {
+ 175   1        //数据获取区
+ 176   1        switch(Nixie_SlowDown)
+ 177   1        {
+ 178   2          case 40:
+C51 COMPILER V9.56.0.0   MAIN                                                              03/29/2026 12:24:56 PAGE 4   
+
+ 179   2            Tem = rd_Temperature();
+ 180   2          break;
+ 181   2          case 70:
+ 182   2            Wave_Len = ( Wave_V / 1000.0f * rd_Wave_Time() / 0.17f  / 2.0f) + adjust_Value;
+ 183   2          break;
+ 184   2          
+ 185   2        }
+ 186   1        
+ 187   1        if(Nixie_SlowDown <= 100) return;
+ 188   1        Nixie_SlowDown = 0;
+ 189   1      
+ 190   1      
+ 191   1        //显示区
+ 192   1        switch(Nixie_Show_Mode)
+ 193   1        {
+ 194   2          case 0:     //测距
+ 195   2            Nixie_Clear();
+ 196   2            Nixie_Dat[0] = (unsigned char)(Tem * 10 /100) % 10;
+ 197   2            Nixie_Dat[1] = (unsigned char)(Tem * 10 /10) % 10;
+ 198   2            Nixie_Dat[2] = (unsigned char)((unsigned int)(Tem * 10) % 10);
+ 199   2          
+ 200   2            Nixie_Point[1] = 1;
+ 201   2            Nixie_Dat[3] = 11;
+ 202   2          
+ 203   2            if(Nixie_Show_Vice)   //米
+ 204   2            {
+ 205   3              i = 4;
+ 206   3              Nixie_Dat[4] = (unsigned char)(Wave_Len /1000) % 10;
+ 207   3              Nixie_Dat[5] = (unsigned char)(Wave_Len /100) % 10;
+ 208   3              Nixie_Dat[6] = (unsigned char)(Wave_Len /10) % 10;
+ 209   3              Nixie_Dat[7] = (unsigned char)(Wave_Len % 10);
+ 210   3              
+ 211   3              Nixie_Point[5] = 1;
+ 212   3              
+ 213   3              while(Nixie_Dat[i] == 0)
+ 214   3              {
+ 215   4                Nixie_Dat[i] = 10;
+ 216   4                if(++i == 5) break;
+ 217   4              }
+ 218   3              break;
+ 219   3            }
+ 220   2            else 
+ 221   2            {
+ 222   3              i = 4;
+ 223   3              Nixie_Dat[4] = (unsigned char)(Wave_Len /1000) % 10;
+ 224   3              Nixie_Dat[5] = (unsigned char)(Wave_Len /100) % 10;
+ 225   3              Nixie_Dat[6] = (unsigned char)(Wave_Len /10) % 10;
+ 226   3              Nixie_Dat[7] = (unsigned char)(Wave_Len % 10);
+ 227   3              
+ 228   3              while(Nixie_Dat[i] == 0)
+ 229   3              {
+ 230   4                Nixie_Dat[i] = 10;
+ 231   4                if(++i == 7) break;
+ 232   4              }
+ 233   3              break;
+ 234   3            }
+ 235   2          
+ 236   2          case 1:     //参数
+ 237   2            Nixie_Clear();
+ 238   2            Nixie_Dat[0] = 13;
+ 239   2            Nixie_Dat[1] = Nixie_Show_Vice + 1;
+ 240   2          
+C51 COMPILER V9.56.0.0   MAIN                                                              03/29/2026 12:24:56 PAGE 5   
+
+ 241   2            Nixie_Dat[6] = Value_Set[Nixie_Show_Vice] / 10 % 10;
+ 242   2            Nixie_Dat[7] = Value_Set[Nixie_Show_Vice] % 10;
+ 243   2          
+ 244   2          break;
+ 245   2          
+ 246   2          case 2:     //工厂
+ 247   2            Nixie_Clear();
+ 248   2            Nixie_Dat[0] = 12;
+ 249   2            Nixie_Dat[1] = Nixie_Show_Vice + 1;
+ 250   2          
+ 251   2            switch(Nixie_Show_Vice)
+ 252   2            {
+ 253   3              case 0:   //校准值
+ 254   3                if(-adjust_Value >= 10) Nixie_Dat[5] = 11 ;
+ 255   3                
+ 256   3                Nixie_Dat[6] = (adjust_Value >= 0) ? (unsigned char)adjust_Value / 10 % 10 : ( ((unsigned char)(-adju
+             -st_Value) >= 10) ? (unsigned char)(-adjust_Value) / 10 % 10 : 11 );
+ 257   3                Nixie_Dat[7] = (adjust_Value > 0) ? (unsigned char)adjust_Value % 10 : (unsigned char)(-adjust_Value)
+             - % 10 ;
+ 258   3                if(Nixie_Dat[6] == 0) Nixie_Dat[6] = 10;
+ 259   3              break;
+ 260   3              
+ 261   3              case 1:   //传输速度
+ 262   3                i = 4;
+ 263   3                Nixie_Dat[4] = (unsigned char)(Wave_V /1000) % 10;
+ 264   3                Nixie_Dat[5] = (unsigned char)(Wave_V /100) % 10;
+ 265   3                Nixie_Dat[6] = (unsigned char)(Wave_V /10) % 10;
+ 266   3                Nixie_Dat[7] = (unsigned char)(Wave_V % 10);
+ 267   3                while(Nixie_Dat[i] == 0)
+ 268   3                {
+ 269   4                  Nixie_Dat[i] = 10;
+ 270   4                  if(++i >= 7) break;
+ 271   4                }
+ 272   3              break;
+ 273   3              
+ 274   3              case 2:   //DAC下限
+ 275   3                Nixie_Dat[6] = DAC_Low_Value / 10 % 10;
+ 276   3                Nixie_Dat[7] = DAC_Low_Value % 10;
+ 277   3              
+ 278   3                Nixie_Point[6] = 1;
+ 279   3              break;
+ 280   3              
+ 281   3            }
+ 282   2          
+ 283   2          break;
+ 284   2          
+ 285   2          
+ 286   2        }
+ 287   1      }
+ 288          
+ 289          //=====================================================================================
+ 290          
+ 291          /*==============================其他显示函数区================================================*/
+ 292          void other_PutO()
+ 293          {
+ 294   1        
+ 295   1        
+ 296   1        
+ 297   1        //led
+ 298   1        if(Nixie_Show_Mode == 0)
+ 299   1        {
+ 300   2          
+C51 COMPILER V9.56.0.0   MAIN                                                              03/29/2026 12:24:56 PAGE 6   
+
+ 301   2          if(Wave_Len < 255)
+ 302   2          {
+ 303   3            for(i = 0;i<8;i++)
+ 304   3            {
+ 305   4              Led_Enable[i] = (Wave_Len >> i) & 0x01;
+ 306   4              
+ 307   4            }
+ 308   3          }
+ 309   2          else 
+ 310   2          {
+ 311   3            for(i = 0;i<8;i++)
+ 312   3            {
+ 313   4              Led_Enable[i] = 1;
+ 314   4              
+ 315   4            }
+ 316   3          }
+ 317   2        }
+ 318   1        else if(Nixie_Show_Mode == 1)
+ 319   1        {
+ 320   2          Led_Enable[7] = 1;
+ 321   2        }
+ 322   1        
+ 323   1        //Box
+ 324   1        if(Wave_Len >= Value_Set[0] - 5 && Wave_Len <= Value_Set[0] + 5 && Tem <= Value_Set[1])
+ 325   1          Box_On();
+ 326   1        else 
+ 327   1          Box_Off();
+ 328   1      
+ 329   1      }
+ 330          
+ 331          //=====================================================================================
+ 332          /********************************定时器1处理***********************************************/
+ 333          void Timer1Init(void)   //1毫秒@12.000MHz
+ 334          {
+ 335   1        AUXR &= 0xBF;   //定时器时钟12T模式
+ 336   1        TMOD &= 0x0F;   //设置定时器模式
+ 337   1        TL1 = 0x18;   //设置定时初值
+ 338   1        TH1 = 0xFC;   //设置定时初值
+ 339   1        TF1 = 0;    //清除TF1标志
+ 340   1        TR1 = 1;    //定时器1开始计时
+ 341   1      
+ 342   1        EA = 1;
+ 343   1        ET1 = 1;
+ 344   1      }
+ 345          void Timer1Server () interrupt 3
+ 346          {
+ 347   1        Key_SlowDown++;
+ 348   1        Nixie_SlowDown++;
+ 349   1        
+ 350   1        //重启判断
+ 351   1        if(Len_record == 0)
+ 352   1        if(Key_Val == 89)
+ 353   1        {
+ 354   2          if(++Time_2S >= 2000)
+ 355   2          {
+ 356   3            Time_2S = 0;
+ 357   3            if(Key_Val == 89)   //重启
+ 358   3            {
+ 359   4              Value_Set[0] = 40;
+ 360   4              Value_Set[1] = 30;
+ 361   4              adjust_Value = 0;
+ 362   4              Wave_V = 340;
+C51 COMPILER V9.56.0.0   MAIN                                                              03/29/2026 12:24:56 PAGE 7   
+
+ 363   4              DAC_Low_Value = 10;
+ 364   4              Nixie_Show_Mode = 0;
+ 365   4              Nixie_Show_Vice = 0;
+ 366   4            }
+ 367   3          }
+ 368   2        }
+ 369   1        
+ 370   1        
+ 371   1        if(Len_record && ++Time_200MS >= 200)
+ 372   1        {
+ 373   2          Time_200MS = 0;
+ 374   2          Len_Record_Dat[Len_Record_Index] = Wave_Len;
+ 375   2          if(++Len_Record_Index >= 30) Len_Record_Index = 29;
+ 376   2          
+ 377   2        }
+ 378   1        
+ 379   1        if(Len_record && ++Time_6S >= 6000)
+ 380   1        {
+ 381   2          Len_record = 0;
+ 382   2        }   
+ 383   1        
+ 384   1        
+ 385   1        if(Da_Out_Index)
+ 386   1        {
+ 387   2          ++Time_200MS;
+ 388   2          //DA输出1
+ 389   2          if(Da_Out_Index && Time_200MS >= 200)
+ 390   2            {
+ 391   3            Time_200MS = 0;
+ 392   3            if(Len_Record_Dat[Len_Record_Index] <= 10)
+ 393   3            {
+ 394   4              da_Write((float)DAC_Low_Value / 10.0f);
+ 395   4            }
+ 396   3            else if(Len_Record_Dat[Len_Record_Index] >= 90)
+ 397   3            {
+ 398   4              da_Write(5);
+ 399   4            }
+ 400   3            else
+ 401   3            {
+ 402   4              //da_Write(5 - (DAC_Low_Value/10.0f) / 80.0f * (Len_Record_Dat[Len_Record_Index] - 10) + (DAC_Low_Valu
+             -e/10.0f));
+ 403   4              da_Write((5 - ((float)DAC_Low_Value / 10.0)) / 80.0 * ((int)Len_Record_Dat[Len_Record_Index] - 10.0) +
+             - ((float)DAC_Low_Value / 10.0));
+ 404   4              
+ 405   4              
+ 406   4            }
+ 407   3            if(++Len_Record_Index >= 30) Da_Out_Index = 0;
+ 408   3          }
+ 409   2        }
+ 410   1      
+ 411   1        if(Nixie_Show_Mode == 2 && ++Time_100MS >= 100)
+ 412   1        {
+ 413   2          Time_100MS = 0;
+ 414   2          Led_Enable[0] ^= 1;
+ 415   2        }
+ 416   1        
+ 417   1        
+ 418   1        if(++Nixie_Pos >= 8) Nixie_Pos = 0;
+ 419   1        Nixie_Disp(Nixie_Pos,Nixie_Dat[Nixie_Pos],Nixie_Point[Nixie_Pos]);
+ 420   1        Led_Disp(Led_Enable,1);
+ 421   1      
+ 422   1      
+C51 COMPILER V9.56.0.0   MAIN                                                              03/29/2026 12:24:56 PAGE 8   
+
+ 423   1      }
+ 424          
+ 425          
+ 426          //=====================================================================================
+ 427          
+ 428          
+ 429          //主函数区
+ 430          
+ 431          void main()
+ 432          {
+ 433   1        InitSystem();
+ 434   1        while(rd_Temperature() == 85.0);
+ 435   1        Timer1Init();
+ 436   1        
+ 437   1        while(1)
+ 438   1        {
+ 439   2          Key_PutO();
+ 440   2          Nixie_PutO();
+ 441   2          other_PutO();
+ 442   2          
+ 443   2        }
+ 444   1        
+ 445   1        
+ 446   1      }
+ 447          
+ 448          
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =   1846    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =     83    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =      3    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)
