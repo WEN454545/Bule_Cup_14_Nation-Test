@@ -16,7 +16,22 @@
 - **按键控制**：支持按键操作切换界面和调整参数
 
 ## 项目结构
-├── Driver/ # 驱动文件目录 │ ├── Box.c/h # 蜂鸣器驱动 │ ├── InitSys.c/h # 系统初始化 │ ├── Key.c/h # 按键驱动 │ ├── Led.c/h # LED驱动 │ ├── Nixie.c/h # 数码管驱动 │ ├── Wave.c/h # 超声波驱动 │ ├── iic.c/h # I2C通信驱动 │ └── onewire.c/h # 单总线驱动 ├── Listings/ # 编译列表文件 ├── Objects/ # 编译目标文件 ├── STARTUP.A51 # 启动文件 ├── WaveDs18b20Dac.uvopt # Keil项目选项文件 ├── WaveDs18b20Dac.uvproj # Keil项目文件 └── main.c # 主程序文件
+├── Driver/ # 驱动文件目录 │
+├── Box.c/h # 蜂鸣器驱动 │
+├── InitSys.c/h # 系统初始化 │
+├── Key.c/h # 按键驱动 │
+├── Led.c/h # LED驱动 │
+├── Nixie.c/h # 数码管驱动 │
+├── Wave.c/h # 超声波驱动 │
+├── iic.c/h # I2C通信驱动 │
+└── onewire.c/h # 单总线驱动
+
+├── Listings/ # 编译列表文件
+├── Objects/ # 编译目标文件
+├── STARTUP.A51 # 启动文件
+├── WaveDs18b20Dac.uvopt # Keil项目选项文件
+├── WaveDs18b20Dac.uvproj # Keil项目文件
+└── main.c # 主程序文件
 
 
 ## 系统界面
